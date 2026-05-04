@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Patient Management</title>
+    <style>
+        body {
+            font-family: sans-serif;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+        th, td {
+            border: 1px solid #ddd;
+            padding: 8px;
+            text-align: left;
+        }
+        th {
+            background-color: #f2f2f2;
+        }
+        .button-container {
+            margin-bottom: 20px;
+        }
+        .button-container button {
+            margin-right: 10px;
+        }
+    </style>
+</head>
+<body>
+    <h1>Patient Management</h1>
+
+    <div class="button-container">
+        <button onclick="openAddModal()">Add Patient</button>
+        <button onclick="openUpdateModal()">Update Patient</button>
+        <button onclick="deleteSelectedPatients()">Delete Patients</button>
+    </div>
+
+    <table>
+        <thead>
+            <tr>
+                <th><input type="checkbox" id="selectAll"></th>
+                <th>ID</th>
+                <th>Name</th>
+                <th>Age</th>
+            </tr>
+        </thead>
+        <tbody id="patientTableBody">
+            <!-- Patient data will be loaded here -->
+        </tbody>
+    </table>
+
+    <!-- Add/Update Modal -->
+    <div id="patientModal" style="display:none;">
+        <form id="patientForm">
+            <input type="hidden" id="patientId">
+            <label for="name">Name:</label><br>
+            <input type="text" id="name" name="name"><br>
+            <label for="age">Age:</label><br>
+            <input type="number" id="age" name="age"><br><br>
+            <button type="submit">Save</button>
+            <button type="button" onclick="closeModal()">Cancel</button>
+        </form>
+    </div>
+
+    <script>
+        const patientTableBody = document.getElementById('patientTableBody');
+        const patientModal = document.getElementById('patientModal');
+        const patientForm = document.getElementById('patientForm');
+        const patientIdInput = document.getElementById('patientId');
+        const nameInput = document.getElementById('name');
+        const ageInput = document.getElementById('age');
+        const selectAllCheckbox = document.getElementById('selectAll');
+
+        async function fetchPatients() {
+            try {
+                const response = await fetch('/api/patients/all');
+                const patients = await response.json();
+                patientTableBody.innerHTML = '';
+                patients.forEach(patient => {
+                    const row = `
+                        <tr>
+                            <td><input type="checkbox" class="patient-checkbox" value="${patient.id}"></td>
+                            <td>${patient.id}</td>
+                            <td>${patient.name}</td>
+                            <td>${patient.age}</td>
+                        </tr>
+                    `;
+                    patientTableBody.innerHTML += row;
+                });
+            } catch (error) {
+                console.error('Error fetching patients:', error);
+            }
+        }
+
+        function openAddModal() {
+            patientForm.reset();
+            patientIdInput.value = '';
+            patientModal.style.display = 'block';
+        }
+
+        function openUpdateModal() {
+            const selectedCheckbox = document.querySelector('.patient-checkbox:checked');
+            if (!selectedCheckbox) {
+                alert('Please select a patient to update.');
+                return;
+            }
+            const patientId = selectedCheckbox.value;
+            fetch(`/api/patients/${patientId}`)
+                .then(response => response.json())
+                .then(patient => {
+                    patientIdInput.value = patient.id;
+                    nameInput.value = patient.name;
+                    ageInput.value = patient.age;
+                    patientModal.style.display = 'block';
+                })
+                .catch(error => console.error('Error fetching patient:', error));
+        }
+
+        function closeModal() {
+            patientModal.style.display = 'none';
+        }
+
+        patientForm.addEventListener('submit', async (event) => {
+            event.preventDefault();
+            const patientId = patientIdInput.value;
+            const patientData = {
+                name: nameInput.value,
+                age: ageInput.value
+            };
+
+            const url = patientId ? `/api/patients/${patientId}` : '/api/patients/add';
+            const method = patientId ? 'PUT' : 'POST';
+
+            try {
+                const response = await fetch(url, {
+                    method: method,
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify(patientData)
+                });
+                if (response.ok) {
+                    closeModal();
+                    fetchPatients();
+                } else {
+                    console.error('Error saving patient:', response.statusText);
+                }
+            } catch (error) {
+                console.error('Error saving patient:', error);
+            }
+        });
+
+        async function deleteSelectedPatients() {
+            const selectedCheckboxes = document.querySelectorAll('.patient-checkbox:checked');
+            if (selectedCheckboxes.length === 0) {
+                alert('Please select patients to delete.');
+                return;
+            }
+
+            const patientIds = Array.from(selectedCheckboxes).map(checkbox => checkbox.value);
+
+            try {
+                const deletePromises = patientIds.map(id =>
+                    fetch(`/api/patients/${id}`, { method: 'DELETE' })
+                );
+                await Promise.all(deletePromises);
+                fetchPatients();
+            } catch (error) {
+                console.error('Error deleting patients:', error);
+            }
+        }
+
+        selectAllCheckbox.addEventListener('change', (event) => {
+            const checkboxes = document.querySelectorAll('.patient-checkbox');
+            checkboxes.forEach(checkbox => {
+                checkbox.checked = event.target.checked;
+            });
+        });
+
+        fetchPatients();
+    </script>
+</body>
+</html>
